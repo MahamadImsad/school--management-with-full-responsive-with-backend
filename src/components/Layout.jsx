@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { Settings } from 'lucide-react'; 
-import { LayoutDashboard, Receipt, LogOut, GraduationCap, Menu, X, Camera, ChevronRight } from 'lucide-react';
+import { Settings, LayoutDashboard, Receipt, LogOut, GraduationCap, Menu, X, Camera, ChevronRight } from 'lucide-react';
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -31,7 +30,6 @@ export default function Layout() {
     getProfileData();
   }, []);
 
-  // --- ADMIN PHOTO UPLOAD LOGIC ---
   const handleAvatarUpload = async (event) => {
     try {
       setUploading(true);
@@ -74,7 +72,7 @@ export default function Layout() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans text-slate-900">
       
-      {/* --- MOBILE HEADER --- */}
+      {/* MOBILE HEADER */}
       <div className="md:hidden bg-white/80 backdrop-blur-md p-4 flex justify-between items-center shadow-sm sticky top-0 z-40 border-b border-slate-200">
         <div className="flex items-center gap-2 text-indigo-700">
            <div className="bg-indigo-600 p-1.5 rounded-lg text-white">
@@ -87,16 +85,15 @@ export default function Layout() {
         </button>
       </div>
 
-      {/* --- SIDEBAR --- */}
+      {/* SIDEBAR */}
       <aside className={`
         fixed md:sticky top-0 left-0 h-screen w-72 bg-white border-r border-slate-200 z-50 shadow-[4px_0_24px_rgba(0,0,0,0.02)]
         transition-transform duration-300 ease-in-out flex flex-col
         ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
         
-        {/* 1. School Brand (Logo) */}
+        {/* 1. School Brand */}
         <div className="p-6 hidden md:flex items-center gap-3">
-          {/* Updated class below based on warning */}
           <div className="h-10 w-10 bg-linear-to-br from-indigo-600 to-indigo-700 rounded-xl flex items-center justify-center text-white shadow-lg shadow-indigo-200">
             <GraduationCap size={20} />
           </div>
@@ -106,11 +103,10 @@ export default function Layout() {
           </div>
         </div>
 
-        {/* 2. MODERN PROFILE CARD */}
+        {/* 2. Profile Card */}
         <div className="px-4 pb-6">
           <div className="relative overflow-hidden bg-slate-50 p-4 rounded-2xl border border-slate-100 shadow-sm group">
             <div className="flex items-center gap-3 relative z-10">
-              {/* Avatar */}
               <div className="relative cursor-pointer shrink-0">
                   {profile?.avatar_url ? (
                       <img src={profile.avatar_url} className="w-12 h-12 rounded-full object-cover border-2 border-white shadow-md" />
@@ -119,14 +115,11 @@ export default function Layout() {
                           {profile?.full_name?.charAt(0) || "A"}
                       </div>
                   )}
-                  {/* Upload Icon */}
                   <div className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                       <Camera size={16} className="text-white drop-shadow-md" />
                   </div>
                   <input type="file" onChange={handleAvatarUpload} className="absolute inset-0 opacity-0 cursor-pointer" disabled={uploading} accept="image/*" />
               </div>
-
-              {/* Text */}
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold text-slate-800 truncate">{profile?.full_name}</p>
                 <div className="flex items-center gap-1.5">
@@ -135,14 +128,14 @@ export default function Layout() {
                 </div>
               </div>
             </div>
-            {/* Decoration */}
             <div className="absolute -right-4 -top-4 w-16 h-16 bg-indigo-50 rounded-full opacity-50 z-0"></div>
           </div>
         </div>
 
-        {/* 3. Navigation Links */}
+        {/* 3. Navigation Links (Including Logout) */}
         <nav className="flex-1 px-4 space-y-2 overflow-y-auto custom-scrollbar">
           <div className="text-xs font-bold text-slate-400 uppercase tracking-widest px-4 mb-2 mt-2">Menu</div>
+          
           {navItems.map((item) => {
             const isActive = location.pathname === item.path;
             return (
@@ -164,18 +157,19 @@ export default function Layout() {
               </Link>
             )
           })}
-        </nav>
 
-        {/* 4. Footer / Logout */}
-        <div className="p-4 bg-white border-t border-slate-100">
+          {/* SIGN OUT BUTTON (Moved Here) */}
           <button 
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-bold text-slate-600 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all duration-200 group"
+            className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-semibold text-slate-500 hover:bg-red-50 hover:text-red-600 hover:shadow-sm transition-all duration-200 group"
           >
-            <LogOut size={18} className="group-hover:-translate-x-1 transition-transform" />
+            <LogOut size={20} className="text-slate-400 group-hover:text-red-500" />
             Sign Out
           </button>
-        </div>
+
+        </nav>
+
+        {/* Removed Footer Section since Logout is moved up */}
       </aside>
 
       {/* Mobile Overlay */}
@@ -186,9 +180,8 @@ export default function Layout() {
         />
       )}
 
-      {/* --- MAIN CONTENT AREA --- */}
+      {/* MAIN CONTENT AREA */}
       <main className="flex-1 w-full overflow-x-hidden relative">
-        {/* Updated class below based on warning */}
         <div className="absolute inset-0 bg-[radial-gradient(#e5e7eb_1px,transparent_1px)] bg-size-[16px_16px] opacity-50 pointer-events-none"></div>
         <div className="relative p-4 md:p-8 max-w-7xl mx-auto min-h-[calc(100vh-4rem)]">
           <Outlet context={{ school, profile }} />
