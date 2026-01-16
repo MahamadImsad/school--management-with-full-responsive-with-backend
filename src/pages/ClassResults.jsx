@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { Search, Loader2, Trophy, AlertCircle, Download, ChevronDown, ChevronUp, FileText, Calendar } from 'lucide-react';
+import { Search, Loader2, Trophy, AlertCircle, Download, ChevronDown, ChevronUp } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -106,19 +106,45 @@ export default function ClassResults() {
     fetchClassData();
   }, [fetchClassData]);
 
-  // --- PDF GENERATION ---
+  // --- MODERN PDF GENERATION ---
   const handleDownloadPDF = () => {
     const doc = new jsPDF('landscape');
+    const pageWidth = doc.internal.pageSize.getWidth();
     
-    doc.setFontSize(18);
-    doc.text(`${school.name} - ${selectedClass} Rank List`, 14, 20);
-    doc.setFontSize(10);
-    doc.text(`Latest Exam Results | Generated: ${new Date().toLocaleDateString()}`, 14, 26);
+    // Theme Colors
+    const colorPrimary = [67, 56, 202]; // Indigo 700
 
+    // 1. Header (Indigo Background)
+    doc.setFillColor(...colorPrimary);
+    doc.rect(0, 0, pageWidth, 40, 'F');
+
+    // School Name (White, Centered, Large)
+    doc.setFontSize(22);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(255, 255, 255);
+    doc.text(school.name, pageWidth / 2, 18, { align: 'center' });
+
+    // Address (White, Centered, Small)
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    const address = school.address || "Address not available";
+    doc.text(address, pageWidth / 2, 26, { align: 'center' });
+
+    // Document Title (Just below header)
+    doc.setFontSize(14);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(50, 50, 50);
+    doc.text(`${selectedClass} - RANK LIST`, pageWidth / 2, 50, { align: 'center' });
+    
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100, 100, 100);
+    doc.text(`Generated on: ${new Date().toLocaleDateString()}`, pageWidth / 2, 56, { align: 'center' });
+
+    // 2. Table Data Preparation
     const allSubjects = [...new Set(studentsData.flatMap(s => s.subjects.map(sub => sub.name)))].sort();
 
-    // Updated Headers: S.No instead of Roll
-    const tableHead = [['Rank', 'Name', 'Exam', ...allSubjects, 'Total', '%', 'Status']];
+    const tableHead = [['Rank', 'Student Name', 'Exam Name', ...allSubjects, 'Total', '%', 'Status']];
     
     const tableBody = filteredList.map((s, index) => {
       const marks = allSubjects.map(subName => {
@@ -126,7 +152,7 @@ export default function ClassResults() {
         return subject ? subject.obtained : '-';
       });
       return [
-        index + 1, // S.No based on Rank
+        index + 1, // Rank
         s.full_name,
         s.examName,
         ...marks,
@@ -136,18 +162,39 @@ export default function ClassResults() {
       ];
     });
 
+    // 3. Auto Table
     autoTable(doc, {
-      startY: 32,
+      startY: 62,
       head: tableHead,
       body: tableBody,
-      theme: 'grid',
-      headStyles: { fillColor: [79, 70, 229] },
-      styles: { fontSize: 9, cellPadding: 2, halign: 'center' },
+      theme: 'striped',
+      headStyles: { 
+          fillColor: colorPrimary,
+          textColor: 255,
+          fontStyle: 'bold',
+          halign: 'center'
+      },
+      styles: { 
+          fontSize: 9, 
+          cellPadding: 3, 
+          halign: 'center',
+          textColor: [50, 50, 50]
+      },
       columnStyles: {
-          0: { halign: 'center', fontStyle: 'bold' }, // Rank Column
-          1: { halign: 'left' } // Name Column
+          0: { fontStyle: 'bold', cellWidth: 15 }, // Rank
+          1: { halign: 'left', fontStyle: 'bold', cellWidth: 40 } // Name
+      },
+      alternateRowStyles: {
+          fillColor: [245, 247, 250]
       }
     });
+
+    // Footer
+    const pageHeight = doc.internal.pageSize.getHeight();
+    doc.setFontSize(8);
+    doc.setTextColor(150, 150, 150);
+    doc.text("Computer Generated Report", 14, pageHeight - 10);
+    doc.text(`Page 1`, pageWidth - 20, pageHeight - 10);
 
     doc.save(`${selectedClass}_RankList.pdf`);
   };

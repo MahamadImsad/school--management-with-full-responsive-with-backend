@@ -2,7 +2,9 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { UserPlus, Users, IndianRupee, X, Receipt, LogOut, Edit2, Save, Trash2, Archive, RefreshCcw, Search, Plus, Calendar, ChevronLeft, FileText, Trophy, AlertCircle, Printer, CheckCircle2 } from 'lucide-react'
+import { UserPlus, Users, IndianRupee, X, Edit2, Save, Trash2, Archive, RefreshCcw, Search, Plus, Printer, CheckCircle2, Download, GraduationCap, Calendar, Sparkles } from 'lucide-react'
+import jsPDF from 'jspdf'
+import autoTable from 'jspdf-autotable'
 
 const MONTHS = [
   'April', 'May', 'June', 'July', 'August', 'September', 
@@ -48,6 +50,16 @@ export default function Dashboard() {
   const [examName, setExamName] = useState('')
   const [passMark, setPassMark] = useState(33) 
   const [subjects, setSubjects] = useState([]) 
+
+  // --- GREETING LOGIC ---
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good Morning';
+    if (hour < 18) return 'Good Afternoon';
+    return 'Good Evening';
+  };
+  const greeting = getGreeting();
+  const todayDate = new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 
   // 1. FETCH DATA
   const fetchInitialData = useCallback(async () => {
@@ -103,8 +115,6 @@ export default function Dashboard() {
       setShowResultForm(false);
   }
 
-  const handleLogout = async () => { await supabase.auth.signOut(); navigate('/login') }
-
   // --- FEE ACTIONS ---
   const handleUpdateTotalFee = async () => {
       const updatedTotal = parseFloat(newTotalFee) || 0
@@ -136,7 +146,92 @@ export default function Dashboard() {
     setPaymentAmount('')
   }
 
-  // --- ARCHIVE LOGIC ---
+  // --- MODERN PDF GENERATOR ---
+  const generateReceiptPDF = (transaction) => {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    
+    const colorPrimary = [67, 56, 202]; // Indigo 700
+    const colorTextMain = [30, 41, 59]; // Slate 800
+    const colorTextLight = [100, 116, 139]; // Slate 500
+    
+    const receiptNo = `REC-${new Date(transaction.created_at).getFullYear()}-${transaction.id.toString().slice(0,4)}`;
+    const fullDate = new Date(transaction.created_at).toLocaleDateString();
+
+    // Header
+    doc.setFillColor(...colorPrimary);
+    doc.rect(0, 0, pageWidth, 45, 'F');
+    doc.setFontSize(20);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(255, 255, 255);
+    doc.text(schoolName, 15, 20);
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(226, 232, 240);
+    const splitAddress = doc.splitTextToSize(schoolAddress || "Address not available", 100);
+    doc.text(splitAddress, 15, 28);
+    doc.setFontSize(24);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(255, 255, 255);
+    doc.text("RECEIPT", pageWidth - 15, 25, { align: 'right' });
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.text(`# ${receiptNo}`, pageWidth - 15, 33, { align: 'right' });
+
+    // Info
+    const startY = 65;
+    doc.setFontSize(10);
+    doc.setTextColor(...colorTextLight);
+    doc.text("BILLED TO", 15, startY);
+    doc.setFontSize(14);
+    doc.setTextColor(...colorTextMain);
+    doc.setFont("helvetica", "bold");
+    doc.text(viewStudent.full_name, 15, startY + 8);
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Class: ${viewStudent.class_grade}`, 15, startY + 15);
+    doc.text(`Father: ${viewStudent.father_name || 'N/A'}`, 15, startY + 20);
+    doc.setTextColor(...colorTextLight);
+    doc.text("PAYMENT DATE", pageWidth - 15, startY, { align: 'right' });
+    doc.setTextColor(...colorTextMain);
+    doc.text(fullDate, pageWidth - 15, startY + 6, { align: 'right' });
+    doc.setTextColor(...colorTextLight);
+    doc.text("PAYMENT MONTH", pageWidth - 15, startY + 15, { align: 'right' });
+    doc.setTextColor(...colorTextMain);
+    doc.setFont("helvetica", "bold");
+    doc.text(transaction.payment_month, pageWidth - 15, startY + 21, { align: 'right' });
+
+    // Table
+    autoTable(doc, {
+      startY: startY + 30,
+      head: [['Description', 'Amount']],
+      body: [
+        [`Tuition Fee - ${transaction.payment_month}`, `Rs. ${transaction.amount}`]
+      ],
+      theme: 'striped',
+      headStyles: { fillColor: colorPrimary, textColor: 255, fontStyle: 'bold' },
+      styles: { fontSize: 11, cellPadding: 8, textColor: colorTextMain },
+      columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } }
+    });
+
+    // Footer
+    const finalY = doc.lastAutoTable.finalY + 15;
+    doc.setFontSize(12);
+    doc.text("Total Paid:", pageWidth - 60, finalY);
+    doc.setFontSize(16);
+    doc.setTextColor(22, 163, 74); 
+    doc.setFont("helvetica", "bold");
+    doc.text(`Rs. ${transaction.amount}`, pageWidth - 15, finalY, { align: 'right' });
+    doc.setDrawColor(200);
+    doc.line(15, pageHeight - 40, pageWidth - 15, pageHeight - 40);
+    doc.setFontSize(10);
+    doc.setTextColor(...colorTextMain);
+    doc.text("Authorized Signature", 15, pageHeight - 30);
+    doc.save(`Receipt_${viewStudent.full_name}_${transaction.payment_month}.pdf`);
+  };
+
+  // --- ARCHIVE & DELETE LOGIC ---
   const handleArchiveStudent = async (e, id, name) => {
     e.stopPropagation(); 
     if(!window.confirm(`Move ${name} to Archive?`)) return;
@@ -150,6 +245,23 @@ export default function Dashboard() {
     if(!window.confirm(`Restore ${name}?`)) return;
     const { error } = await supabase.from('students').update({ status: 'active', left_date: null }).eq('id', id);
     if(error) alert("Error"); else fetchInitialData();
+  }
+
+  // --- DELETE PERMANENTLY FUNCTION ---
+  const handleDeletePermanent = async (e, id, name) => {
+    e.stopPropagation();
+    if(!window.confirm(`⚠️ DANGER: Are you sure you want to PERMANENTLY DELETE ${name}?\n\nThis will remove all Fee History and Exam Results associated with this student.\n\nThis action CANNOT be undone.`)) return;
+    
+    if(!window.confirm(`Final Confirmation: Delete ${name} permanently?`)) return;
+
+    try {
+        const { error } = await supabase.from('students').delete().eq('id', id);
+        if(error) throw error;
+        alert(`${name} has been deleted permanently.`);
+        fetchInitialData(); 
+    } catch (err) {
+        alert("Error deleting student: " + err.message);
+    }
   }
 
   // --- DYNAMIC RESULT FUNCTIONS ---
@@ -204,19 +316,12 @@ export default function Dashboard() {
     }
   }
 
-  // --- RESULT CALCULATIONS (Now used in JSX) ---
+  // --- RESULT CALCULATIONS ---
   const grandTotal = subjects.reduce((sum, s) => sum + (parseFloat(s.total) || 0), 0)
   const totalObtained = subjects.reduce((sum, s) => sum + (parseFloat(s.obtained) || 0), 0)
   const percentage = grandTotal > 0 ? ((totalObtained / grandTotal) * 100).toFixed(1) : 0
   const isFail = subjects.some(s => (parseFloat(s.obtained) || 0) < passMark)
   const resultStatus = subjects.length === 0 ? "Pending" : isFail ? "FAIL" : "PASS"
-
-  const printReceipt = () => {
-    const content = document.getElementById('receipt-area').innerHTML;
-    const win = window.open('', '', 'height=600,width=800');
-    win.document.write(`<html><head><title>Receipt</title><style>body{font-family:sans-serif;padding:40px;text-align:center}.receipt-box{border:2px solid #000;padding:30px;max-width:600px;margin:0 auto}table{width:100%;margin-top:20px;border-collapse:collapse;text-align:left}th,td{padding:8px;border-bottom:1px solid #ddd}.total{font-weight:bold;border-top:2px solid #000}</style></head><body>${content}</body></html>`);
-    win.document.close(); win.print();
-  }
 
   const getAvatar = (name) => `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&color=fff`
   const classList = Array.from({ length: 10 }, (_, i) => `Class ${i + 1}`)
@@ -240,24 +345,37 @@ export default function Dashboard() {
       </div>
 
       {/* HEADER */}
-      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-white/50 shadow-sm">
+      <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-slate-200/60 shadow-sm transition-all duration-300">
         <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
-            <div className="flex items-center gap-4">
-                <div className="w-10 h-10 bg-indigo-600 rounded-lg flex items-center justify-center text-white">
-                    <Users size={20} />
+            
+            <div className="flex flex-col items-center md:items-start text-center md:text-left">
+                <h1 className="text-xl md:text-2xl font-black text-slate-800 flex items-center gap-2">
+                    {greeting}, 
+                    {/* Fixed Conflicts and Warnings Here */}
+                    <span className="bg-clip-text bg-linear-to-r from-indigo-600 to-violet-600 text-transparent">
+                      {adminName}
+                    </span> 👋
+                </h1>
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-400 mt-0.5">
+                    <Calendar size={12} />
+                    {todayDate}
                 </div>
-                <div>
-                    <h1 className="text-lg md:text-xl font-extrabold text-slate-900 uppercase">{schoolName}</h1>
-                    <p className="text-xs text-slate-500 font-bold uppercase tracking-wide">Admin: <span className="text-indigo-600">{adminName}</span></p>
-                </div>
+            </div>
+
+            <div className="hidden md:flex items-center gap-3 bg-white border border-slate-200 pl-2 pr-4 py-2 rounded-full shadow-sm hover:shadow-md transition-shadow">
+               {/* Updated Warning Here */}
+               <div className="bg-linear-to-br from-indigo-500 to-violet-600 p-1.5 rounded-full text-white shadow-inner">
+                 <GraduationCap size={18} />
+               </div>
+               <div className="flex flex-col">
+                   <span className="font-bold text-slate-800 text-sm leading-tight">{schoolName}</span>
+                   <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest leading-none">Management</span>
+               </div>
             </div>
             
             <div className="flex gap-2 md:gap-3 w-full md:w-auto justify-center">
-                <button onClick={() => navigate('/admission')} className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-bold shadow-lg shadow-indigo-500/20 transition flex gap-2 items-center text-sm">
-                    <UserPlus size={18} /> Admission
-                </button>
-                <button onClick={handleLogout} className="text-red-500 hover:bg-red-50 px-4 py-2 rounded-lg font-bold transition flex gap-2 items-center text-sm">
-                    <LogOut size={18} /> Logout
+                <button onClick={() => navigate('/admission')} className="bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl font-bold shadow-lg shadow-slate-200 transition flex gap-2 items-center text-sm transform hover:-translate-y-0.5">
+                    <UserPlus size={18} /> New Admission
                 </button>
             </div>
         </div>
@@ -271,34 +389,37 @@ export default function Dashboard() {
             <>
                 {!selectedClass && !isArchiveView && (
                     <div className="space-y-8 animate-in fade-in zoom-in-95 duration-300">
+                        {/* Stats Cards */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex justify-between items-center">
-                                <div><p className="text-xs font-bold text-slate-400 uppercase">Total Students</p><h3 className="text-3xl font-extrabold text-slate-800">{activeStudents.length}</h3></div>
-                                <div className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Users /></div>
+                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex justify-between items-center group hover:border-indigo-200 transition-colors">
+                                <div><p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Students</p><h3 className="text-4xl font-black text-slate-800 mt-1">{activeStudents.length}</h3></div>
+                                <div className="p-4 bg-blue-50 text-blue-600 rounded-2xl group-hover:scale-110 transition-transform"><Users size={28} /></div>
                             </div>
-                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex justify-between items-center">
-                                <div><p className="text-xs font-bold text-slate-400 uppercase">Revenue</p><h3 className="text-3xl font-extrabold text-slate-800">₹{totalEarnings.toLocaleString('en-IN')}</h3></div>
-                                <div className="p-3 bg-green-50 text-green-600 rounded-xl"><IndianRupee /></div>
+                            <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex justify-between items-center group hover:border-green-200 transition-colors">
+                                <div><p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Revenue</p><h3 className="text-4xl font-black text-slate-800 mt-1">₹{totalEarnings.toLocaleString('en-IN')}</h3></div>
+                                <div className="p-4 bg-green-50 text-green-600 rounded-2xl group-hover:scale-110 transition-transform"><IndianRupee size={28} /></div>
                             </div>
                         </div>
+                        
+                        {/* Class Grid */}
                         <div>
-                            <h2 className="text-lg font-bold text-slate-800 mb-4 border-b pb-2">Select Class</h2>
+                            <h2 className="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2"><Sparkles size={16} className="text-indigo-500"/> Select Classroom</h2>
                             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 md:gap-4">
                                 {classList.map((cls) => {
                                     const count = activeStudents.filter(s => s.class_grade === cls).length
                                     return (
                                         <div key={cls} onClick={() => handleSelectClass(cls)} 
-                                            className="group bg-white hover:bg-indigo-600 hover:text-white p-6 rounded-xl border border-slate-200 shadow-sm cursor-pointer transition-all duration-200 text-center">
+                                            className="group bg-white hover:bg-indigo-600 hover:text-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer transition-all duration-200 text-center hover:shadow-indigo-200 hover:-translate-y-1">
                                             <h3 className="text-xl font-extrabold">{cls}</h3>
                                             <p className="text-xs font-medium text-slate-400 group-hover:text-indigo-200 mt-1">{count} Students</p>
                                         </div>
                                     )
                                 })}
                                 <div onClick={handleSelectArchive} 
-                                    className="group bg-slate-100 hover:bg-red-500 hover:text-white p-6 rounded-xl border border-slate-200 shadow-sm cursor-pointer transition-all duration-200 text-center">
-                                    <div className="flex justify-center mb-2"><Archive size={28} /></div>
-                                    <h3 className="text-xl font-extrabold">Archive</h3>
-                                    <p className="text-xs font-medium text-slate-500 group-hover:text-red-100 mt-1">{leftStudents.length} Left</p>
+                                    className="group bg-slate-100 hover:bg-rose-500 hover:text-white p-6 rounded-2xl border border-slate-200 shadow-sm cursor-pointer transition-all duration-200 text-center hover:shadow-rose-200 hover:-translate-y-1">
+                                    <div className="flex justify-center mb-2 text-slate-400 group-hover:text-white"><Archive size={24} /></div>
+                                    <h3 className="text-lg font-bold text-slate-600 group-hover:text-white">Archive</h3>
+                                    <p className="text-xs font-medium text-slate-400 group-hover:text-rose-100 mt-1">{leftStudents.length} Left</p>
                                 </div>
                             </div>
                         </div>
@@ -363,9 +484,30 @@ export default function Dashboard() {
                                                     </td>
                                                     <td className="p-3 md:px-6 md:py-4 text-right whitespace-nowrap">
                                                         {isArchiveView ? (
-                                                            <button onClick={(e) => handleRestoreStudent(e, s.id, s.full_name)} className="text-slate-400 hover:text-green-600 hover:bg-green-50 p-2 rounded-lg transition"><RefreshCcw size={20} /></button>
+                                                            <div className="flex justify-end gap-2">
+                                                                <button 
+                                                                    onClick={(e) => handleRestoreStudent(e, s.id, s.full_name)} 
+                                                                    className="text-slate-400 hover:text-green-600 hover:bg-green-50 p-2 rounded-lg transition"
+                                                                    title="Restore Student"
+                                                                >
+                                                                    <RefreshCcw size={20} />
+                                                                </button>
+                                                                <button 
+                                                                    onClick={(e) => handleDeletePermanent(e, s.id, s.full_name)} 
+                                                                    className="text-red-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-lg transition"
+                                                                    title="Delete Permanently"
+                                                                >
+                                                                    <Trash2 size={20} />
+                                                                </button>
+                                                            </div>
                                                         ) : (
-                                                            <button onClick={(e) => handleArchiveStudent(e, s.id, s.full_name)} className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-lg transition"><Trash2 size={20} /></button>
+                                                            <button 
+                                                                onClick={(e) => handleArchiveStudent(e, s.id, s.full_name)} 
+                                                                className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 rounded-lg transition"
+                                                                title="Move to Archive"
+                                                            >
+                                                                <Trash2 size={20} />
+                                                            </button>
                                                         )}
                                                     </td>
                                                 </tr>
@@ -462,30 +604,16 @@ export default function Dashboard() {
                                 <button type="submit" className="bg-indigo-600 text-white font-bold py-2 rounded-lg hover:bg-indigo-700 transition">Add Payment</button>
                             </form>
 
-                            {/* RECEIPT AREA FOR PRINTING (Hidden but used by printReceipt) */}
+                            {/* LATEST TRANSACTION SUCCESS */}
                             {lastTransaction && (
                               <div className="bg-green-50 p-4 rounded-lg flex justify-between items-center border border-green-100">
-                                <div><p className="text-green-800 font-bold">Latest Receipt Generated!</p><p className="text-xs text-green-600">Month: {lastTransaction.payment_month}</p></div>
-                                <button onClick={printReceipt} className="bg-white text-green-700 px-4 py-2 rounded-lg border border-green-200 font-bold flex gap-2 items-center hover:bg-green-100"><Printer size={18}/> Print Receipt</button>
-                                <div id="receipt-area" className="hidden">
-                                  <div className="receipt-box">
-                                    <h2>{schoolName}</h2>
-                                    <p>{schoolAddress}</p>
-                                    <hr/>
-                                    <h3>FEE RECEIPT</h3>
-                                    <table>
-                                      <tbody>
-                                        <tr><td>Student:</td><td>{viewStudent.full_name}</td></tr>
-                                        <tr><td>Class:</td><td>{viewStudent.class_grade}</td></tr>
-                                        <tr><td>Month:</td><td>{lastTransaction.payment_month}</td></tr>
-                                        <tr><td>Amount:</td><td>₹{lastTransaction.amount}</td></tr>
-                                        <tr><td>Date:</td><td>{new Date(lastTransaction.created_at).toLocaleDateString()}</td></tr>
-                                      </tbody>
-                                    </table>
-                                    <p className="total">Remaining Balance: ₹{remainingFee}</p>
-                                    <p style={{marginTop:'40px', fontSize:'12px'}}>Signature / Stamp</p>
-                                  </div>
+                                <div>
+                                    <p className="text-green-800 font-bold flex items-center gap-2"><CheckCircle2 size={18}/> Payment Successful!</p>
+                                    <p className="text-xs text-green-600 ml-6">Month: {lastTransaction.payment_month}</p>
                                 </div>
+                                <button onClick={() => generateReceiptPDF(lastTransaction)} className="bg-white text-green-700 px-4 py-2 rounded-lg border border-green-200 font-bold flex gap-2 items-center hover:bg-green-100 shadow-sm">
+                                    <Printer size={18}/> Download Receipt
+                                </button>
                               </div>
                             )}
 
@@ -493,13 +621,29 @@ export default function Dashboard() {
                             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                                 <h4 className="p-4 bg-slate-50 font-bold text-slate-700 border-b">Payment History</h4>
                                 <table className="w-full text-sm">
-                                    <thead className="bg-slate-50 border-b"><tr className="text-left text-slate-400 text-xs uppercase"><th className="p-4">Date</th><th className="p-4">Month</th><th className="p-4 text-right">Amount</th></tr></thead>
+                                    <thead className="bg-slate-50 border-b">
+                                        <tr className="text-left text-slate-400 text-xs uppercase">
+                                            <th className="p-4">Date</th>
+                                            <th className="p-4">Month</th>
+                                            <th className="p-4 text-right">Amount</th>
+                                            <th className="p-4 text-right">Receipt</th>
+                                        </tr>
+                                    </thead>
                                     <tbody className="divide-y">
                                         {studentTransactions.map(t => (
                                             <tr key={t.id} className="hover:bg-slate-50">
                                                 <td className="p-4 font-medium text-slate-600">{new Date(t.created_at).toLocaleDateString()}</td>
                                                 <td className="p-4 font-bold text-slate-800">{t.payment_month}</td>
                                                 <td className="p-4 text-right font-black text-indigo-600">₹{t.amount}</td>
+                                                <td className="p-4 text-right">
+                                                    <button 
+                                                        onClick={() => generateReceiptPDF(t)}
+                                                        className="inline-flex items-center justify-center p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition"
+                                                        title="Download Receipt"
+                                                    >
+                                                        <Download size={18} />
+                                                    </button>
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -540,7 +684,6 @@ export default function Dashboard() {
                                 <form onSubmit={handleSaveResult} className="bg-white p-6 rounded-2xl border-2 border-indigo-100 shadow-xl space-y-6 animate-in slide-in-from-bottom-4">
                                     <div className="flex justify-between items-center border-b pb-4">
                                         <h3 className="text-xl font-extrabold text-indigo-600">{currentResultId ? 'Edit Exam Record' : 'Create New Exam'}</h3>
-                                        {/* FIX: USING percentage and resultStatus variables here to fix ESLint errors */}
                                         <div className="flex gap-4">
                                           <div className="text-right">
                                             <p className="text-[10px] font-bold text-slate-400 uppercase">Live Status</p>

@@ -4,9 +4,10 @@ import Signup from './pages/Signup';
 import Dashboard from './pages/Dashboard';
 import Billing from './pages/Billing';
 import AddStudent from './pages/AddStudent';
-import ClassResults from './pages/ClassResults'; // <--- 1. Import the page
+import ClassResults from './pages/ClassResults';
 import Layout from './components/Layout';
 import ProtectedRoute from './components/ProtectedRoute';
+import SchoolSettings from './pages/SchoolSettings'; // Imported here
 
 function App() {
   return (
@@ -25,9 +26,10 @@ function App() {
           <Route index element={<Dashboard />} />
           <Route path="billing" element={<Billing />} />
           <Route path="admission" element={<AddStudent />} />
-          
-          {/* 2. ADD THIS ROUTE HERE */}
           <Route path="results" element={<ClassResults />} />
+          
+          {/* --- ADDED SETTINGS ROUTE HERE --- */}
+          <Route path="settings" element={<SchoolSettings />} />
           
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
